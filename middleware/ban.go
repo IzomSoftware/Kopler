@@ -2,26 +2,26 @@ package middleware
 
 import (
 	"fmt"
+	"log/slog"
 
-	"github.com/IzomSoftware/Kopler/cidr"
-	"github.com/IzomSoftware/Kopler/configuration"
-	"github.com/IzomSoftware/Kopler/logger"
-	"github.com/IzomSoftware/Kopler/response"
-	"github.com/IzomSoftware/Kopler/storage/redis"
 	"github.com/gin-gonic/gin"
 )
 
-func BanCheck(redis *redis.Storage, config configuration.ReverseProxyMode) gin.HandlerFunc {
+func (M *Manager) BanCheck() gin.HandlerFunc {
+	redis := M.redis
+	cidr := M.cidr
+	response := M.response
+
 	return func(c *gin.Context) {
-		ip := cidr.GetIP(c, config)
+		ip := cidr.GetIP(c)
 		banned, err := redis.Exists(fmt.Sprintf("ban:%s", ip))
 		if err != nil {
-			logger.Error("ban.go: ban check failed", "ip", ip, "err", err)
-			response.AbortInternalError(c, config)
+			slog.Error("ban.go: ban check failed", "ip", ip, "err", err)
+			response.AbortInternalError(c)
 			return
 		}
 		if banned {
-			response.AbortForbidden(c, config)
+			response.AbortForbidden(c)
 			return
 		}
 		c.Next()

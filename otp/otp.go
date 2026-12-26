@@ -1,4 +1,4 @@
-package authentication
+package otp
 
 import (
 	"crypto/rand"
@@ -12,15 +12,15 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-type OTPManager struct {
+type Manager struct {
 	redis       *redis.Storage
 	TTL         time.Duration
 	MaxAttempts int
 	HashCost    int
 }
 
-func NewOTPManager(redis *redis.Storage, ttl time.Duration, maxAttempts int, hashCost int) *OTPManager {
-	return &OTPManager{
+func NewOTPManager(redis *redis.Storage, ttl time.Duration, maxAttempts int, hashCost int) *Manager {
+	return &Manager{
 		redis:       redis,
 		TTL:         ttl,
 		MaxAttempts: maxAttempts,
@@ -29,7 +29,7 @@ func NewOTPManager(redis *redis.Storage, ttl time.Duration, maxAttempts int, has
 
 }
 
-func (O *OTPManager) GenerateOTP() (string, error) {
+func (O *Manager) GenerateOTP() (string, error) {
 	buff := make([]byte, 4)
 	for {
 		if _, err := rand.Read(buff); err != nil {
@@ -42,7 +42,7 @@ func (O *OTPManager) GenerateOTP() (string, error) {
 	}
 }
 
-func (O *OTPManager) Issue(target string) (string, string, time.Duration, error) {
+func (O *Manager) Issue(target string) (string, string, time.Duration, error) {
 	code, err := O.GenerateOTP()
 	if err != nil {
 		return "", "", 0, err
@@ -67,7 +67,7 @@ func (O *OTPManager) Issue(target string) (string, string, time.Duration, error)
 	return code, string(hashed), ttl, nil
 }
 
-func (O *OTPManager) Exhausted(target string) bool {
+func (O *Manager) Exhausted(target string) bool {
 	attemptsStr, err := O.redis.Get(fmt.Sprintf("otp:attempts:%s", target))
 	if err != nil {
 		return false
@@ -76,7 +76,7 @@ func (O *OTPManager) Exhausted(target string) bool {
 	return err == nil && attempts >= O.MaxAttempts
 }
 
-func (O *OTPManager) Verify(target, code string) error {
+func (O *Manager) Verify(target, code string) error {
 	otpKey := fmt.Sprintf("otp:%s", target)
 	otpAttemptsKey := fmt.Sprintf("otp:attempts:%s", target)
 

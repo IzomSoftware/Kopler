@@ -2,26 +2,35 @@ package logger
 
 import (
 	"log/slog"
+	"os"
 
 	"github.com/IzomSoftware/Kopler/cidr"
-	"github.com/IzomSoftware/Kopler/configuration"
-	"github.com/gin-gonic/gin"
 )
 
-func SetupLogger(handler slog.Handler) {
-	slog.SetDefault(slog.New(handler))
+type Options struct {
+	Handler slog.Handler
+	CIDR    *cidr.Manager
 }
 
-func Info(msg string, args ...any) {
-	slog.Info(msg, args...)
+type Manager struct {
+	logger *slog.Logger
+	cidr   *cidr.Manager
 }
-func Warn(msg string, args ...any) {
-	slog.Warn(msg, args...)
-}
-func Error(msg string, args ...any) {
-	slog.Error(msg, args...)
-}
-func LogConnection(c *gin.Context, config configuration.ReverseProxyMode) {
 
-	Info("connection", "ip", cidr.GetIP(c, config), "path", c.Request.URL.Path)
+func NewLogManager(opts Options) *Manager {
+	handler := opts.Handler
+	if handler == nil {
+		handler = slog.NewTextHandler(os.Stdout, nil)
+	}
+	logger := slog.New(handler)
+	return &Manager{
+		logger: logger,
+		cidr:   opts.CIDR,
+	}
+}
+func (M *Manager) GetLogger() *slog.Logger {
+	if M == nil || M.logger == nil {
+		return slog.Default()
+	}
+	return M.logger
 }

@@ -2,13 +2,13 @@ package response
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/IzomSoftware/Kopler/cidr"
 	"github.com/IzomSoftware/Kopler/configuration"
-	"github.com/IzomSoftware/Kopler/logger"
 	"github.com/IzomSoftware/Kopler/storage/redis"
 	"github.com/gin-gonic/gin"
 )
@@ -19,48 +19,63 @@ var pathScript = redis.Script(`
 	return c
 `)
 
-func Abort(c *gin.Context, status int, config configuration.ReverseProxyMode) {
-	logger.Info("aborted", "ip", cidr.GetIP(c, config), "status", status)
+type Options struct {
+	CIDR *cidr.Manager
+	Cfg  configuration.ReverseProxyMode
+}
+
+type Manager struct {
+	cidr *cidr.Manager
+	cfg  configuration.ReverseProxyMode
+}
+
+func (M *Manager) Abort(c *gin.Context, status int) {
+	cidr := M.cidr
+
+	slog.Info("aborted", "ip", cidr.GetIP(c), "status", status)
+
 	c.AbortWithStatus(status)
 }
 
-func AbortForbidden(c *gin.Context, config configuration.ReverseProxyMode) {
-	Abort(c, http.StatusForbidden, config)
+func (M *Manager) AbortForbidden(c *gin.Context) {
+	M.Abort(c, http.StatusForbidden)
 }
 
-func AbortUnauthorized(c *gin.Context, config configuration.ReverseProxyMode) {
-	Abort(c, http.StatusUnauthorized, config)
+func (M *Manager) AbortUnauthorized(c *gin.Context) {
+	M.Abort(c, http.StatusUnauthorized)
 }
 
-func AbortInternalError(c *gin.Context, config configuration.ReverseProxyMode) {
-	Abort(c, http.StatusInternalServerError, config)
+func (M *Manager) AbortInternalError(c *gin.Context) {
+	M.Abort(c, http.StatusInternalServerError)
 }
 
-func AbortBadRequest(c *gin.Context, config configuration.ReverseProxyMode) {
-	Abort(c, http.StatusBadRequest, config)
+func (M *Manager) AbortBadRequest(c *gin.Context) {
+	M.Abort(c, http.StatusBadRequest)
 }
 
-func AbortNotFound(c *gin.Context, config configuration.ReverseProxyMode) {
-	Abort(c, http.StatusNotFound, config)
+func (M *Manager) AbortNotFound(c *gin.Context) {
+	M.Abort(c, http.StatusNotFound)
 }
 
-func BanIP(redis *redis.Storage, ip string, duration time.Duration) error {
+func (M *Manager) BanIP(redis *redis.Storage, ip string, duration time.Duration) error {
 	return redis.Set(fmt.Sprintf("ban:%s", ip), "1", duration)
 }
 
-func Ban(c *gin.Context, redis *redis.Storage, duration time.Duration, config configuration.ReverseProxyMode) {
-	if duration != 0 && redis != nil {
-		BanIP(redis, cidr.GetIP(c, config), duration)
-	}
+type BanOpts struct {
+	Ctx      *gin.Context
+	Redis    *redis.Storage
+	Duration time.Duration
 }
 
-func RegisteredPaths(engine *gin.Engine) []string {
-	routes := engine.Routes()
-	result := make([]string, 0, len(routes))
-	for _, r := range routes {
-		result = append(result, r.Path)
+func (M *Manager) Ban(opts BanOpts) {
+	cidr := M.cidr
+	redis := opts.Redis
+	duration := opts.Duration
+	ctx := opts.Ctx
+
+	if duration != 0 && redis != nil {
+		M.BanIP(redis, cidr.GetIP(ctx), duration)
 	}
-	return result
 }
 
 // Renamed to invalidresponse because of potential usage on NoMethod
@@ -68,22 +83,33 @@ func InvalidResponse(c *gin.Context) {
 	c.String(http.StatusNotFound, "404 Not Found")
 }
 
-func ProtectedInvalidResponse(engine *gin.Engine, redisStore *redis.Storage, threshold, windowSeconds int64, banDuration time.Duration, config configuration.ReverseProxyMode) gin.HandlerFunc {
+func (M *Manager) ProtectedInvalidResponse(engine *gin.Engine, redisStore *redis.Storage, threshold, windowSeconds int64, banDuration time.Duration, config configuration.ReverseProxyMode) gin.HandlerFunc {
+	cidr := M.cidr
+
 	return func(c *gin.Context) {
-		registeredPaths := RegisteredPaths(engine)
-		ip := cidr.GetIP(c, config)
+		routes := engine.Routes()
+		out := make([]string, 0, len(routes))
+		for _, r := range routes {
+			out = append(out, r.Path)
+		}
+		registeredPaths := out
+		ip := cidr.GetIP(c)
 
 		probeKey := fmt.Sprintf("probe:%s", ip)
 		probeCount, err := redisStore.RunScript(pathScript, []string{probeKey}, windowSeconds).Int64()
 		if err != nil {
-			logger.Error("response.go: probing counter failed", "ip", ip, "err", err)
+			slog.Error("response.go: probing counter failed", "ip", ip, "err", err)
 			InvalidResponse(c)
 			return
 		}
 
 		if probeCount >= threshold {
-			AbortForbidden(c, config)
-			Ban(c, redisStore, banDuration, config)
+			M.AbortForbidden(c)
+			M.Ban(BanOpts{
+				Ctx:      c,
+				Redis:    redisStore,
+				Duration: banDuration,
+			})
 			return
 		}
 
@@ -94,8 +120,12 @@ func ProtectedInvalidResponse(engine *gin.Engine, redisStore *redis.Storage, thr
 			basePath := fmt.Sprintf("/%s", urlParts[0])
 			for _, registeredPath := range registeredPaths {
 				if strings.HasPrefix(strings.ToLower(registeredPath), strings.ToLower(basePath)) {
-					AbortForbidden(c, config)
-					Ban(c, redisStore, banDuration, config)
+					M.AbortForbidden(c)
+					M.Ban(BanOpts{
+						Ctx:      c,
+						Redis:    redisStore,
+						Duration: banDuration,
+					})
 					return
 				}
 			}

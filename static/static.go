@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/xml"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
@@ -18,7 +19,6 @@ import (
 	"github.com/IzomSoftware/Kopler/cidr"
 	"github.com/IzomSoftware/Kopler/configuration"
 	"github.com/IzomSoftware/Kopler/constants"
-	"github.com/IzomSoftware/Kopler/logger"
 	"github.com/IzomSoftware/Kopler/parse"
 	"github.com/IzomSoftware/Kopler/response"
 	"github.com/IzomSoftware/Kopler/storage"
@@ -40,7 +40,7 @@ type SitemapQuery struct {
 	Priority   string
 }
 
-type StaticManager struct {
+type Manager struct {
 	RootCache               sync.Map
 	SiteBaseURL             string
 	SPABuildRoot            string
@@ -56,6 +56,8 @@ type StaticManager struct {
 	SitemapCacheTTL         time.Duration
 	SitemapStaticPages      []SitemapURL
 	SitemapQueries          []SitemapQuery
+	Response                *response.Manager
+	CIDR                    *cidr.Manager
 
 	osRoots      sync.Map
 	sitemapCache atomic.Pointer[cachedSitemap]
@@ -68,7 +70,7 @@ type cachedSitemap struct {
 	expiry time.Time
 }
 
-func (S *StaticManager) resolveRoot(root string) string {
+func (S *Manager) resolveRoot(root string) string {
 	if val, ok := S.RootCache.Load(root); ok {
 		return val.(string)
 	}
@@ -83,7 +85,7 @@ func (S *StaticManager) resolveRoot(root string) string {
 	return absolute
 }
 
-func (S *StaticManager) openRoot(root string) *os.Root {
+func (S *Manager) openRoot(root string) *os.Root {
 	if val, ok := S.osRoots.Load(root); ok {
 		return val.(*os.Root)
 	}
@@ -99,7 +101,7 @@ func (S *StaticManager) openRoot(root string) *os.Root {
 	return r
 }
 
-func (S *StaticManager) GetSPARoot() string {
+func (S *Manager) GetSPARoot() string {
 	return S.resolveRoot(S.SPABuildRoot)
 }
 
@@ -139,7 +141,7 @@ func parseAcceptEncodings(header string) (wantBr, wantGzip bool) {
 	return wantBr, wantGzip
 }
 
-func (S *StaticManager) cachePolicy(urlPath string) string {
+func (S *Manager) cachePolicy(urlPath string) string {
 	for _, prefix := range S.ImmutablePrefixes {
 		if parse.PrefixMatch(urlPath, prefix) {
 			return S.ImmutableCacheControl
@@ -218,7 +220,7 @@ func serveOpened(c *gin.Context, baseName, cacheControl string, open func(suffix
 	return true
 }
 
-func (S *StaticManager) serveFromRoot(c *gin.Context, root *os.Root, relPath, cacheControl string) bool {
+func (S *Manager) serveFromRoot(c *gin.Context, root *os.Root, relPath, cacheControl string) bool {
 	if relPath == "" || relPath == "/" {
 		return false
 	}
@@ -232,7 +234,7 @@ func (S *StaticManager) serveFromRoot(c *gin.Context, root *os.Root, relPath, ca
 	})
 }
 
-func (S *StaticManager) ServeStaticFileOptimized(c *gin.Context, filePath, cacheControl string) {
+func (S *Manager) ServeStaticFileOptimized(c *gin.Context, filePath, cacheControl string) {
 	if !serveOpened(c, filepath.Base(filePath), cacheControl, func(suffix string) (*os.File, error) {
 		return os.Open(filePath + suffix)
 	}) {
@@ -240,7 +242,7 @@ func (S *StaticManager) ServeStaticFileOptimized(c *gin.Context, filePath, cache
 	}
 }
 
-func (S *StaticManager) ServeDir(c *gin.Context, root, cacheControl string) bool {
+func (S *Manager) ServeDir(c *gin.Context, root, cacheControl string) bool {
 	relPath := c.Param("filepath")
 	if len(S.DeniedPrefixes) > 0 {
 		for _, prefix := range S.DeniedPrefixes {
@@ -256,17 +258,20 @@ func (S *StaticManager) ServeDir(c *gin.Context, root, cacheControl string) bool
 	return S.serveFromRoot(c, rootDir, relPath, cacheControl)
 }
 
-func (S *StaticManager) InvalidResponse(c *gin.Context, storageRef *storage.Storage, cfg *configuration.Config) {
+func (S *Manager) InvalidResponse(c *gin.Context, storageRef *storage.Storage, cfg *configuration.Config) {
+	cidr := S.CIDR
+	response := S.Response
+
 	if storageRef.Redis != nil {
-		ip := cidr.GetIP(c, cfg.ReverseProxyMode)
+		ip := cidr.GetIP(c)
 		if err := response.BanIP(storageRef.Redis, ip, S.BanDuration); err != nil {
-			logger.Error("err", err)
+			slog.Error("static.go", "err", err)
 		}
 	}
-	response.AbortForbidden(c, cfg.ReverseProxyMode)
+	response.AbortForbidden(c)
 }
 
-func (S *StaticManager) ServeSPA(c *gin.Context) {
+func (S *Manager) ServeSPA(c *gin.Context) {
 	if method := c.Request.Method; method != http.MethodGet && method != http.MethodHead {
 		c.Header("Allow", "GET, HEAD")
 		c.Status(http.StatusMethodNotAllowed)
@@ -294,7 +299,7 @@ func (S *StaticManager) ServeSPA(c *gin.Context) {
 	}
 }
 
-func (S *StaticManager) RegisterSitemapRoute(engine *gin.Engine, storageRef *storage.Storage) {
+func (S *Manager) RegisterSitemapRoute(engine *gin.Engine, storageRef *storage.Storage) {
 	handler := func(c *gin.Context) {
 		xmlBytes := S.getOrBuildSitemap(storageRef)
 		c.Header("Cache-Control", S.SitemapHTTPCacheControl)
@@ -304,11 +309,11 @@ func (S *StaticManager) RegisterSitemapRoute(engine *gin.Engine, storageRef *sto
 	engine.HEAD(S.SitemapRoute, handler)
 }
 
-func (S *StaticManager) Build(storageRef *storage.Storage) string {
+func (S *Manager) Build(storageRef *storage.Storage) string {
 	return string(S.getOrBuildSitemap(storageRef))
 }
 
-func (S *StaticManager) getOrBuildSitemap(storageRef *storage.Storage) []byte {
+func (S *Manager) getOrBuildSitemap(storageRef *storage.Storage) []byte {
 	if S.SitemapCacheTTL > 0 {
 		if cached := S.sitemapCache.Load(); cached != nil && time.Now().Before(cached.expiry) {
 			return cached.bytes
@@ -333,7 +338,7 @@ func (S *StaticManager) getOrBuildSitemap(storageRef *storage.Storage) []byte {
 	return xmlBytes
 }
 
-func (S *StaticManager) buildSitemapUncached(storageRef *storage.Storage) ([]byte, bool) {
+func (S *Manager) buildSitemapUncached(storageRef *storage.Storage) ([]byte, bool) {
 	var buf bytes.Buffer
 	var scratch bytes.Buffer
 	buf.Grow(max(int(S.lastByteLen.Load()), len(S.SitemapStaticPages)*128+512))
@@ -352,7 +357,7 @@ func (S *StaticManager) buildSitemapUncached(storageRef *storage.Storage) ([]byt
 	for _, q := range S.SitemapQueries {
 		rows, err := storageRef.SQL.Query(q.Query)
 		if err != nil {
-			logger.Error("static.go: sitemap query failed", "err", err)
+			slog.Error("static.go: sitemap query failed", "err", err)
 			allOK = false
 			continue
 		}
@@ -370,7 +375,7 @@ func (S *StaticManager) buildSitemapUncached(storageRef *storage.Storage) ([]byt
 			}, &hasURLs)
 		}
 		if err := rows.Err(); err != nil {
-			logger.Error("static.go: sitemap row scan failed", "err", err)
+			slog.Error("static.go: sitemap row scan failed", "err", err)
 			allOK = false
 		}
 		rows.Close()

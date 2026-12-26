@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"net/url"
 	"os"
@@ -12,36 +13,35 @@ import (
 	"strings"
 	"time"
 
-	"github.com/IzomSoftware/Kopler/logger"
 	"github.com/gabriel-vasile/mimetype"
 )
 
-func GetFileExtension(filename string) string {
-	str := strings.LastIndex(filename, ".")
+func GetFileExtension(fsName string) string {
+	str := strings.LastIndex(fsName, ".")
 	if str < 0 {
 		return ""
 	}
-	return strings.ToLower(filename[str:])
+	return strings.ToLower(fsName[str:])
 }
 
-func DetectMime(reader io.ReadSeeker) (string, error) {
-	begin, err := reader.Seek(0, io.SeekCurrent)
+func DetectMime(rdrSeeker io.ReadSeeker) (string, error) {
+	begin, err := rdrSeeker.Seek(0, io.SeekCurrent)
 	if err != nil {
 		return "", err
 	}
 
-	defer reader.Seek(begin, io.SeekStart)
+	defer rdrSeeker.Seek(begin, io.SeekStart)
 
-	if _, err := reader.Seek(0, io.SeekStart); err != nil {
+	if _, err := rdrSeeker.Seek(0, io.SeekStart); err != nil {
 		return "", err
 	}
 
-	mimetype, err := mimetype.DetectReader(reader)
+	mimeType, err := mimetype.DetectReader(rdrSeeker)
 	if err != nil {
 		return "", err
 	}
 
-	return mimetype.String(), nil
+	return mimeType.String(), nil
 }
 
 func MergeSets(a map[string]struct{}, b map[string]struct{}) map[string]struct{} {
@@ -51,87 +51,87 @@ func MergeSets(a map[string]struct{}, b map[string]struct{}) map[string]struct{}
 	return out
 }
 
-func ValidateURL(raw string, prefix string) string {
-	if raw == "" || prefix == "" || !strings.HasPrefix(raw, "/") || !strings.HasPrefix(prefix, "/") || strings.Contains(raw, "\\") {
+func ValidateURL(raw string, pfx string) string {
+	if raw == "" || pfx == "" || !strings.HasPrefix(raw, "/") || !strings.HasPrefix(pfx, "/") || strings.Contains(raw, "\\") {
 		return ""
 	}
 	uri, err := url.Parse(raw)
 	if err != nil || uri.IsAbs() || uri.Host != "" || uri.Opaque != "" || uri.User != nil || uri.RawQuery != "" || uri.Fragment != "" || !strings.HasPrefix(uri.Path, "/") {
 		return ""
 	}
-	cleaned := path.Clean(uri.Path)
-	if !strings.HasPrefix(cleaned, prefix) {
+	clean := path.Clean(uri.Path)
+	if !strings.HasPrefix(clean, pfx) {
 		return ""
 	}
-	return cleaned
+	return clean
 }
 
-func isPathChar(c byte) bool {
-	return (c >= 'a' && c <= 'z') ||
-		(c >= 'A' && c <= 'Z') ||
-		(c >= '0' && c <= '9') ||
-		c == '.' || c == '_' || c == '-'
+func isPathChar(char byte) bool {
+	return (char >= 'a' && char <= 'z') ||
+		(char >= 'A' && char <= 'Z') ||
+		(char >= '0' && char <= '9') ||
+		char == '.' || char == '_' || char == '-'
 }
 
-func ExtractPaths(text string, prefix string) []string {
-	if !strings.HasPrefix(prefix, "/") {
+func ExtractPaths(txt string, pfx string) []string {
+	if !strings.HasPrefix(pfx, "/") {
 		return nil
 	}
 	var seen map[string]struct{}
-	var result []string
-	for i := 0; i < len(text); {
-		index := strings.Index(text[i:], prefix)
+	var out []string
+	for i := 0; i < len(txt); {
+		index := strings.Index(txt[i:], pfx)
 		if index < 0 {
 			break
 		}
-		start := i + index
-		end := start + len(prefix)
-		for end < len(text) && isPathChar(text[end]) {
+		begin := i + index
+		end := begin + len(pfx)
+		for end < len(txt) && isPathChar(txt[end]) {
 			end++
 		}
-		if end == start+len(prefix) {
-			i = start + 1
+		if end == begin+len(pfx) {
+			i = begin + 1
 			continue
 		}
-		if cleaned := ValidateURL(text[start:end], prefix); cleaned != "" {
+		if cleaned := ValidateURL(txt[begin:end], pfx); cleaned != "" {
 			if _, exists := seen[cleaned]; !exists {
 				if seen == nil {
 					seen = make(map[string]struct{})
 				}
 				seen[cleaned] = struct{}{}
-				result = append(result, cleaned)
+				out = append(out, cleaned)
 			}
 		}
 		i = end
 	}
-	return result
+	return out
 }
 
-func DeleteUnder(baseDir string, prefix string, rawURL string) {
-	cleaned := ValidateURL(rawURL, prefix)
-	if cleaned == "" {
+func DeleteUnder(baseDir string, pfx string, rawURI string) {
+	clean := ValidateURL(rawURI, pfx)
+	if clean == "" {
 		return
 	}
-	rel := strings.TrimPrefix(cleaned, prefix)
+	rel := strings.TrimPrefix(clean, pfx)
 	if rel == "" {
 		return
 	}
 	base := filepath.Clean(baseDir)
-	filePath := filepath.Join(base, filepath.FromSlash(rel))
-	if relPath, err := filepath.Rel(base, filePath); err != nil || !filepath.IsLocal(relPath) {
+	fsPath := filepath.Join(base, filepath.FromSlash(rel))
+	if relPath, err := filepath.Rel(base, fsPath); err != nil || !filepath.IsLocal(relPath) {
 		return
 	}
-	info, err := os.Lstat(filePath)
+	info, err := os.Lstat(fsPath)
 	if err != nil {
-		logger.Error("err", err)
+		slog.Error("file.go:", "err", err)
 		return
 	}
 	if info.IsDir() {
-		logger.Error("file.go: FIle is a directory:", "path", filePath)
+		slog.Error("file.go: FIle is a directory:", "path", fsPath)
 		return
 	}
-	if err := os.Remove(filePath); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		logger.Error("err", err)
+	if err := os.Remove(fsPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		slog.Error("file.go:", "err", err)
 	}
 }
 
@@ -139,7 +139,7 @@ func SweepDir(dir string, urlPrefix string, referenced map[string]struct{}, cuto
 	deleted := 0
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
-			logger.Error("err", err)
+			slog.Error("file.go:", "err", err)
 			return nil
 		}
 		if d.IsDir() {
@@ -155,7 +155,7 @@ func SweepDir(dir string, urlPrefix string, referenced map[string]struct{}, cuto
 		}
 		info, err := d.Info()
 		if err != nil {
-			logger.Error("err", err)
+			slog.Error("file.go:", "err", err)
 			return nil
 		}
 		if info.ModTime().After(cutoff) {
@@ -166,7 +166,7 @@ func SweepDir(dir string, urlPrefix string, referenced map[string]struct{}, cuto
 		return nil
 	})
 	if err != nil {
-		logger.Error("err", err)
+		slog.Error("file.go:", "err", err)
 	}
 	return deleted
 }

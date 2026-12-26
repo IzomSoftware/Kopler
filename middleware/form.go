@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/IzomSoftware/Kopler/configuration"
-	"github.com/IzomSoftware/Kopler/response"
 	"github.com/gin-gonic/gin"
 )
 
@@ -18,11 +17,13 @@ func POSTFormIncludes(c *gin.Context, key string) bool {
 	return includes
 }
 
-func POSTFormCheck(config configuration.ReverseProxyMode, fields ...string) gin.HandlerFunc {
+func (M *Manager) POSTFormCheck(config configuration.ReverseProxyMode, fields ...string) gin.HandlerFunc {
+	response := M.response
+
 	return func(c *gin.Context) {
 		for _, field := range fields {
 			if c.PostForm(field) == "" {
-				response.Abort(c, http.StatusBadRequest, config)
+				response.Abort(c, http.StatusBadRequest)
 				return
 			}
 		}

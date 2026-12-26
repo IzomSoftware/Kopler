@@ -7,34 +7,42 @@ import (
 	"strings"
 	"time"
 
-	"github.com/IzomSoftware/Kopler/authentication"
 	"github.com/IzomSoftware/Kopler/configuration"
 	"github.com/IzomSoftware/Kopler/constants"
+	"github.com/IzomSoftware/Kopler/jwt"
 	"github.com/IzomSoftware/Kopler/response"
 	"github.com/IzomSoftware/Kopler/storage/redis"
 	"github.com/gin-gonic/gin"
 )
 
-func Authentication(jwtManager *authentication.JWTManager, redis *redis.Storage, banDuration time.Duration, config configuration.ReverseProxyMode) gin.HandlerFunc {
+func (M *Manager) Authentication(jwtManager *jwt.Manager, banDuration time.Duration) gin.HandlerFunc {
+	responseWriter := M.response
+	redis := M.redis
+
 	return func(c *gin.Context) {
+		banOpts := response.BanOpts{
+			Ctx:      c,
+			Redis:    redis,
+			Duration: banDuration,
+		}
 		header := c.GetHeader("Authorization")
 		if header == "" {
-			response.AbortUnauthorized(c, config)
-			response.Ban(c, redis, banDuration, config)
+			responseWriter.AbortUnauthorized(c)
+			responseWriter.Ban(banOpts)
 			return
 		}
 
 		parts := strings.SplitN(header, " ", 2)
 		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
-			response.AbortUnauthorized(c, config)
-			response.Ban(c, redis, banDuration, config)
+			responseWriter.AbortUnauthorized(c)
+			responseWriter.Ban(banOpts)
 			return
 		}
 
 		claims, err := jwtManager.ValidateJWT(parts[1], "access")
 		if err != nil {
-			response.AbortUnauthorized(c, config)
-			response.Ban(c, redis, banDuration, config)
+			responseWriter.AbortUnauthorized(c)
+			responseWriter.Ban(banOpts)
 			return
 		}
 
@@ -45,7 +53,9 @@ func Authentication(jwtManager *authentication.JWTManager, redis *redis.Storage,
 	}
 }
 
-func AuthenticationWithCookie(jwtManager *authentication.JWTManager, redis *redis.Storage, banDuration time.Duration, config configuration.ReverseProxyMode, extraClearCookies ...string) gin.HandlerFunc {
+func (M *Manager) AuthenticationWithCookie(jwtManager *jwt.Manager, redis *redis.Storage, banDuration time.Duration, config configuration.ReverseProxyMode, extraClearCookies ...string) gin.HandlerFunc {
+	response := M.response
+
 	return func(c *gin.Context) {
 		token := ""
 		if authHeader := c.GetHeader("Authorization"); authHeader != "" {
@@ -60,8 +70,8 @@ func AuthenticationWithCookie(jwtManager *authentication.JWTManager, redis *redi
 		}
 		if token == "" {
 			jwtManager.ClearAllAuthCookies(c, extraClearCookies...)
-			response.AbortUnauthorized(c, config)
-			response.Ban(c, redis, banDuration, config)
+			response.AbortUnauthorized(c)
+			// response.Ban(c, redis, banDuration, config)
 			return
 		}
 		claims, err := jwtManager.ValidateJWT(token, "access")
@@ -69,8 +79,8 @@ func AuthenticationWithCookie(jwtManager *authentication.JWTManager, redis *redi
 			if errors.Is(err, constants.ErrRevoked) {
 				jwtManager.ClearAllAuthCookies(c, extraClearCookies...)
 			}
-			response.AbortUnauthorized(c, config)
-			response.Ban(c, redis, banDuration, config)
+			response.AbortUnauthorized(c)
+			// response.Ban(c, redis, banDuration, config)
 			return
 		}
 		c.Set("claims", claims)
@@ -91,7 +101,9 @@ func requestOrigin(c *gin.Context) string {
 	return ""
 }
 
-func CSRFCheck(redis *redis.Storage, banDuration time.Duration, config configuration.Config) gin.HandlerFunc {
+func (M *Manager) CSRFCheck(redis *redis.Storage, banDuration time.Duration, config configuration.Config) gin.HandlerFunc {
+	response := M.response
+
 	return func(c *gin.Context) {
 		switch c.Request.Method {
 		case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
@@ -112,10 +124,9 @@ func CSRFCheck(redis *redis.Storage, banDuration time.Duration, config configura
 			}
 		}
 		if !allowed {
-			reverseProxyMode := config.ReverseProxyMode
-			response.AbortForbidden(c, reverseProxyMode)
+			response.AbortForbidden(c)
 
-			response.Ban(c, redis, banDuration, reverseProxyMode)
+			// response.Ban(c, redis, banDuration, reverseProxyMode)
 			return
 		}
 

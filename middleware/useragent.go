@@ -3,12 +3,11 @@ package middleware
 import (
 	"strings"
 
-	"github.com/IzomSoftware/Kopler/configuration"
-	"github.com/IzomSoftware/Kopler/response"
 	"github.com/gin-gonic/gin"
 )
 
-func UserAgentCheck(useragent string, reverseProxyConfig configuration.ReverseProxyMode) gin.HandlerFunc {
+func (M *Manager) UserAgentCheck(useragent string) gin.HandlerFunc {
+	response := M.response
 	return func(c *gin.Context) {
 		if useragent == "" {
 			c.Next()
@@ -18,7 +17,7 @@ func UserAgentCheck(useragent string, reverseProxyConfig configuration.ReversePr
 		headerAgent := c.GetHeader("User-Agent")
 
 		if !strings.EqualFold(headerAgent, useragent) {
-			response.AbortForbidden(c, reverseProxyConfig)
+			response.AbortForbidden(c)
 			return
 		}
 

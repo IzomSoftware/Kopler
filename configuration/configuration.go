@@ -131,6 +131,10 @@ type Protections struct {
 	OrderingProtection  OrderingProtection  `toml:"ordering_protection"`
 }
 
+type Options struct {
+	FsName string
+}
+
 type Config struct {
 	Debug                 bool                  `toml:"debug"`
 	HTTPServer            HTTPServer            `toml:"http_server"`
@@ -238,43 +242,44 @@ var Default = Config{
 	},
 }
 
-func (c *Config) IsStorageConfigured() bool {
-	return (c.DatabaseConfiguration.DedicatedRedisConfiguration.Enabled || c.DatabaseConfiguration.EmbeddedRedisConfiguration.Enabled) && (c.DatabaseConfiguration.MySQLConfiguration.Enabled || c.DatabaseConfiguration.SQLiteConfiguration.Enabled || c.DatabaseConfiguration.PostgreSQLConfiguration.Enabled)
-}
+func LoadConfiguration(opts Options) (*Config, error) {
+	fsName := opts.FsName
+	cfg := Default
 
-func LoadConfiguration(fileName string) (*Config, error) {
-	configuration := Default
+	cfg.Protections.AllowedOrigins = append([]string(nil), Default.Protections.AllowedOrigins...)
+	cfg.Protections.OrderingProtection.Orders = maps.Clone(Default.Protections.OrderingProtection.Orders)
+	cfg.ReverseProxyMode.IPList = append([]string(nil), Default.ReverseProxyMode.IPList...)
 
-	configuration.Protections.AllowedOrigins = append([]string(nil), Default.Protections.AllowedOrigins...)
-	configuration.Protections.OrderingProtection.Orders = maps.Clone(Default.Protections.OrderingProtection.Orders)
-	configuration.ReverseProxyMode.IPList = append([]string(nil), Default.ReverseProxyMode.IPList...)
-
-	if _, err := os.Stat(fileName); os.IsNotExist(err) {
-		file, err := os.OpenFile(fileName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if _, err := os.Stat(fsName); os.IsNotExist(err) {
+		fs, err := os.OpenFile(fsName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if err != nil {
 			return nil, err
 		}
-		defer file.Close()
-		encoder := toml.NewEncoder(file)
+		defer fs.Close()
+		encoder := toml.NewEncoder(fs)
 		secret, err := random.GenerateRandomSecret(32)
 		if err != nil {
 			return nil, err
 		}
-		configuration.Protections.JWTProtection.JWTSecret = secret
-		if err := encoder.Encode(&configuration); err != nil {
+		cfg.Protections.JWTProtection.JWTSecret = secret
+		if err := encoder.Encode(&cfg); err != nil {
 			return nil, err
 		}
-		return &configuration, nil
+		return &cfg, nil
 	}
 
-	if _, err := toml.DecodeFile(fileName, &configuration); err != nil {
+	if _, err := toml.DecodeFile(fsName, &cfg); err != nil {
 		return nil, err
 	}
 
-	databaseConfiguration := configuration.DatabaseConfiguration
-	if (databaseConfiguration.SQLiteConfiguration.Enabled && databaseConfiguration.MySQLConfiguration.Enabled) || (databaseConfiguration.SQLiteConfiguration.Enabled && databaseConfiguration.PostgreSQLConfiguration.Enabled) || (databaseConfiguration.MySQLConfiguration.Enabled && databaseConfiguration.PostgreSQLConfiguration.Enabled) || (databaseConfiguration.DedicatedRedisConfiguration.Enabled && databaseConfiguration.EmbeddedRedisConfiguration.Enabled) {
+	dbCfg := cfg.DatabaseConfiguration
+	if (dbCfg.SQLiteConfiguration.Enabled && dbCfg.MySQLConfiguration.Enabled) || (dbCfg.SQLiteConfiguration.Enabled && dbCfg.PostgreSQLConfiguration.Enabled) || (dbCfg.MySQLConfiguration.Enabled && dbCfg.PostgreSQLConfiguration.Enabled) || (dbCfg.DedicatedRedisConfiguration.Enabled && dbCfg.EmbeddedRedisConfiguration.Enabled) {
 		return nil, constants.ErrMultipleStorageSources
 	}
 
-	return &configuration, nil
+	return &cfg, nil
+}
+
+func (C *Config) IsStorageConfigured() bool {
+	return (C.DatabaseConfiguration.DedicatedRedisConfiguration.Enabled || C.DatabaseConfiguration.EmbeddedRedisConfiguration.Enabled) && (C.DatabaseConfiguration.MySQLConfiguration.Enabled || C.DatabaseConfiguration.SQLiteConfiguration.Enabled || C.DatabaseConfiguration.PostgreSQLConfiguration.Enabled)
 }

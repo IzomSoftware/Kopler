@@ -1,20 +1,20 @@
-package authentication
+package hashing
 
 import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-type HashManager struct {
+type Manager struct {
 	HashCost int
 }
 
-func NewHashManager(hashCost int) HashManager {
-	return HashManager{
+func NewHashManager(hashCost int) Manager {
+	return Manager{
 		HashCost: hashCost,
 	}
 }
 
-func (H *HashManager) GenerateHash(input string) (string, error) {
+func (H *Manager) GenerateHash(input string) (string, error) {
 	cost := H.HashCost
 	if cost == 0 {
 		cost = bcrypt.DefaultCost
@@ -27,6 +27,6 @@ func (H *HashManager) GenerateHash(input string) (string, error) {
 	return string(hash), nil
 }
 
-func (H *HashManager) ValidateHash(hash string, password string) error {
+func (H *Manager) ValidateHash(hash string, password string) error {
 	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password))
 }

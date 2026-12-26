@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/IzomSoftware/Kopler/configuration"
-	"github.com/IzomSoftware/Kopler/response"
 	"github.com/IzomSoftware/Kopler/storage/redis"
 	"github.com/gin-gonic/gin"
 )
@@ -25,32 +24,34 @@ if not n then return 0 end
 return tonumber(n)
 `)
 
-func BudgetLimit(r *redis.Storage, prefix string, identity func(*gin.Context) (string, bool), limit int64, windowIn time.Duration, config configuration.ReverseProxyMode) gin.HandlerFunc {
+func (M *Manager) BudgetLimit(prefix string, identity func(*gin.Context) (string, bool), limit int64, windowIn time.Duration, config configuration.ReverseProxyMode) gin.HandlerFunc {
+	redis := M.redis
+	response := M.response
 	window := max(1, int64(windowIn.Seconds()))
 
 	return func(c *gin.Context) {
 		id, ok := identity(c)
 		if !ok || id == "" {
-			response.AbortUnauthorized(c, config)
+			response.AbortUnauthorized(c)
 			return
 		}
 
 		key := fmt.Sprintf("%s:%s", prefix, id)
-		res, err := r.RunScript(budgetScript, []string{key}, window).Int64Slice()
-		if err != nil || len(res) < 2 {
-			response.AbortInternalError(c, config)
+		out, err := redis.RunScript(budgetScript, []string{key}, window).Int64Slice()
+		if err != nil || len(out) < 2 {
+			response.AbortInternalError(c)
 			return
 		}
 
-		n, ttl := res[0], res[1]
-		if n > limit {
+		idx, ttl := out[0], out[1]
+		if idx > limit {
 			if ttl < 0 {
-				r.Expire(key, windowIn)
+				redis.Expire(key, windowIn)
 				ttl = window
 			}
 
 			c.Header("Retry-After", strconv.FormatInt(max(1, ttl), 10))
-			response.Abort(c, http.StatusTooManyRequests, config)
+			response.Abort(c, http.StatusTooManyRequests)
 			return
 		}
 

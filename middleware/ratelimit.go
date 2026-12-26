@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/IzomSoftware/Kopler/cidr"
 	"github.com/IzomSoftware/Kopler/configuration"
 	"github.com/IzomSoftware/Kopler/response"
 	"github.com/IzomSoftware/Kopler/storage/redis"
@@ -39,20 +38,27 @@ var rateLimitScript = redis.Script(`
     return 0
 `)
 
-func RateLimitCheck(redis *redis.Storage, rateLimitConfig configuration.RateLimitProtection, banDuration time.Duration, reverseProxyConfig configuration.ReverseProxyMode) gin.HandlerFunc {
+func (M *Manager) RateLimitCheck(redis *redis.Storage, rateLimitConfig configuration.RateLimitProtection, banDuration time.Duration, reverseProxyConfig configuration.ReverseProxyMode) gin.HandlerFunc {
+	cidr := M.cidr
+	responseWriter := M.response
+
 	return func(c *gin.Context) {
-		ip := cidr.GetIP(c, reverseProxyConfig)
+		ip := cidr.GetIP(c)
 		now := time.Now().UnixMilli()
 
 		result, err := redis.RunScript(rateLimitScript, []string{fmt.Sprintf("ratelimit:%s", ip)}, rateLimitConfig.Rate, rateLimitConfig.Window*1000, now).Int64()
 		if err != nil {
-			response.AbortInternalError(c, reverseProxyConfig)
+			responseWriter.AbortInternalError(c)
 			return
 		}
 
 		if result == 1 {
-			response.Abort(c, http.StatusTooManyRequests, reverseProxyConfig)
-			response.Ban(c, redis, banDuration, reverseProxyConfig)
+			responseWriter.Abort(c, http.StatusTooManyRequests)
+			responseWriter.Ban(response.BanOpts{
+				Ctx:      c,
+				Redis:    redis,
+				Duration: banDuration,
+			})
 			return
 		}
 

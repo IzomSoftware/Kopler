@@ -1,4 +1,4 @@
-package file
+package sanitizer
 
 import (
 	"net/url"
