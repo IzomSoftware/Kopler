@@ -32,7 +32,7 @@ func NewOTPManager(opts Opts) *Manager {
 		redis:       opts.Redis,
 		ttl:         opts.TTL,
 		maxAttempts: opts.MaxAttempts,
-		hashMgr:    opts.HashMgr,
+		hashMgr:     opts.HashMgr,
 	}
 
 }
