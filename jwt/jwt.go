@@ -72,6 +72,7 @@ func NewJWTManager(opts Opts) (*Manager, error) {
 		refreshCookieName:  opts.RefreshCookieName,
 		accessTokenExpiry:  opts.AccessTokenExpiry,
 		refreshTokenExpiry: opts.RefreshTokenExpiry,
+		checker:            opts.Checker,
 	}, nil
 }
 

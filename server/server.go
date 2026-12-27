@@ -64,10 +64,11 @@ func NewServer(opts *Opts) *Server {
 	}
 
 	return &Server{
-		cfg:    cfg,
-		store:  opts.Store,
-		jwt:    opts.JWT,
-		engine: engine,
+		cfg:      cfg,
+		store:    opts.Store,
+		jwt:      opts.JWT,
+		engine:   engine,
+		response: opts.Response,
 	}
 }
 
