@@ -19,7 +19,7 @@ var pathScript = redis.Script(`
 	return c
 `)
 
-type Options struct {
+type Opts struct {
 	CIDR *cidr.Manager
 	Cfg  configuration.ReverseProxyMode
 }

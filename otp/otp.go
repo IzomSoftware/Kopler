@@ -13,7 +13,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-type Options struct {
+type Opts struct {
 	Redis       *redis.Storage
 	TTL         time.Duration
 	MaxAttempts int
@@ -27,7 +27,7 @@ type Manager struct {
 	hashMgr     *hashing.Manager
 }
 
-func NewOTPManager(opts Options) *Manager {
+func NewOTPManager(opts Opts) *Manager {
 	return &Manager{
 		redis:       opts.Redis,
 		ttl:         opts.TTL,

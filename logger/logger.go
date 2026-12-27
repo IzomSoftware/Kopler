@@ -7,7 +7,7 @@ import (
 	"github.com/IzomSoftware/Kopler/cidr"
 )
 
-type Options struct {
+type Opts struct {
 	Handler slog.Handler
 	CIDR    *cidr.Manager
 }
@@ -17,7 +17,7 @@ type Manager struct {
 	cidr   *cidr.Manager
 }
 
-func NewLogManager(opts Options) *Manager {
+func NewLogManager(opts Opts) *Manager {
 	handler := opts.Handler
 	if handler == nil {
 		handler = slog.NewTextHandler(os.Stdout, nil)

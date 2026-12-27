@@ -9,7 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-type Options struct {
+type Opts struct {
 	Cfg *configuration.ReverseProxyMode
 }
 
@@ -17,7 +17,7 @@ type Manager struct {
 	cfg *configuration.ReverseProxyMode
 }
 
-func NewCIDRManager(opts *Options) *Manager {
+func NewCIDRManager(opts *Opts) *Manager {
 	return &Manager{
 		cfg: opts.Cfg,
 	}

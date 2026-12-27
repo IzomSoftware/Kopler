@@ -28,7 +28,7 @@ var loginDummyHash = func() string {
 	return hash
 }()
 
-type Options struct {
+type Opts struct {
 	Cfg            *configuration.Config
 	Store          *storage.Storage
 	JWT            *jwt.Manager
@@ -45,7 +45,7 @@ type Server struct {
 	invalidHandler *gin.HandlerFunc
 }
 
-func NewServer(opts *Options) *Server {
+func NewServer(opts *Opts) *Server {
 	cfg := opts.Cfg
 
 	if !cfg.Debug {
@@ -93,10 +93,10 @@ func (S *Server) RegisterAuthRoutes(hashManager hashing.Manager, identifier stri
 		}
 		key, val := c.PostForm(identifier), c.PostForm(secret)
 		var hash string
-		var userID string
+		var uid string
 		err := S.store.SQL.QueryRow(
 			query, key,
-		).Scan(&userID, &hash)
+		).Scan(&uid, &hash)
 		if err != nil {
 			hashManager.ValidateHash(loginDummyHash, val)
 			rspMgr.AbortUnauthorized(c)
@@ -106,7 +106,7 @@ func (S *Server) RegisterAuthRoutes(hashManager hashing.Manager, identifier stri
 			rspMgr.AbortUnauthorized(c)
 			return
 		}
-		pair, err := S.jwt.GenerateJWTPair(userID, key)
+		pair, err := S.jwt.GenerateJWTPair(uid, key)
 		if err != nil {
 			rspMgr.AbortInternalError(c)
 			return
@@ -132,7 +132,7 @@ func (S *Server) RegisterAuthRoutes(hashManager hashing.Manager, identifier stri
 	}
 	S.engine.POST(fmt.Sprintf("%s/logout", basePath), func(c *gin.Context) {
 		if claims, exists := c.Get("claims"); exists {
-			if jc, ok := claims.(*jwt.JWTClaims); ok {
+			if jc, ok := claims.(*jwt.Claims); ok {
 				S.jwt.Revoke(jc.JTI)
 			}
 		}

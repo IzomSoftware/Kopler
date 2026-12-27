@@ -131,7 +131,7 @@ type Protections struct {
 	OrderingProtection  OrderingProtection  `toml:"ordering_protection"`
 }
 
-type Options struct {
+type Opts struct {
 	FsName string
 }
 
@@ -242,7 +242,7 @@ var Default = Config{
 	},
 }
 
-func LoadConfiguration(opts Options) (*Config, error) {
+func LoadConfiguration(opts Opts) (*Config, error) {
 	fsName := opts.FsName
 	cfg := Default
 

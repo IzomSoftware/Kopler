@@ -77,7 +77,7 @@ func (M *Manager) AuthenticationWithCookie(jwtManager *jwt.Manager, redis *redis
 			}
 		}
 		if token == "" {
-			if cookie, err := c.Cookie(jwtManager.CookieName); err == nil && cookie != "" {
+			if cookie, err := c.Cookie(jwtManager.GetCookieName()); err == nil && cookie != "" {
 				token = cookie
 			}
 		}

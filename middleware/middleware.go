@@ -7,7 +7,7 @@ import (
 	"github.com/IzomSoftware/Kopler/storage/redis"
 )
 
-type Options struct {
+type Opts struct {
 	Redis    *redis.Storage
 	CIDR     *cidr.Manager
 	Response *response.Manager
@@ -21,7 +21,7 @@ type Manager struct {
 	cfg      configuration.Config
 }
 
-func NewManager(opts *Options) *Manager {
+func NewManager(opts *Opts) *Manager {
 	return &Manager{
 		redis:    opts.Redis,
 		cidr:     opts.CIDR,
