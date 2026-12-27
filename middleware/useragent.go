@@ -7,7 +7,7 @@ import (
 )
 
 func (M *Manager) UserAgentCheck(useragent string) gin.HandlerFunc {
-	response := M.response
+	rspMgr := M.response
 	return func(c *gin.Context) {
 		if useragent == "" {
 			c.Next()
@@ -17,7 +17,7 @@ func (M *Manager) UserAgentCheck(useragent string) gin.HandlerFunc {
 		headerAgent := c.GetHeader("User-Agent")
 
 		if !strings.EqualFold(headerAgent, useragent) {
-			response.AbortForbidden(c)
+			rspMgr.AbortForbidden(c)
 			return
 		}
 

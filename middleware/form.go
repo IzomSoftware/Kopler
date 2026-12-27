@@ -18,12 +18,12 @@ func POSTFormIncludes(c *gin.Context, key string) bool {
 }
 
 func (M *Manager) POSTFormCheck(config configuration.ReverseProxyMode, fields ...string) gin.HandlerFunc {
-	response := M.response
+	rspMgr := M.response
 
 	return func(c *gin.Context) {
 		for _, field := range fields {
 			if c.PostForm(field) == "" {
-				response.Abort(c, http.StatusBadRequest)
+				rspMgr.Abort(c, http.StatusBadRequest)
 				return
 			}
 		}

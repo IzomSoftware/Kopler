@@ -260,15 +260,15 @@ func (S *Manager) ServeDir(c *gin.Context, root, cacheControl string) bool {
 
 func (S *Manager) InvalidResponse(c *gin.Context, storageRef *storage.Storage, cfg *configuration.Config) {
 	cidr := S.CIDR
-	response := S.Response
+	rspMgr := S.Response
 
 	if storageRef.Redis != nil {
 		ip := cidr.GetIP(c)
-		if err := response.BanIP(storageRef.Redis, ip, S.BanDuration); err != nil {
+		if err := rspMgr.BanIP(storageRef.Redis, ip, S.BanDuration); err != nil {
 			slog.Error("static.go", "err", err)
 		}
 	}
-	response.AbortForbidden(c)
+	rspMgr.AbortForbidden(c)
 }
 
 func (S *Manager) ServeSPA(c *gin.Context) {

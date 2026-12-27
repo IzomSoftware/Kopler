@@ -1,11 +1,12 @@
 package middleware
 
 import (
-	"github.com/IzomSoftware/Kopler/configuration"
 	"github.com/gin-gonic/gin"
 )
 
-func SecurityHeaders(cfg *configuration.Config) gin.HandlerFunc {
+func (M *Manager) SecurityHeaders() gin.HandlerFunc {
+	cfg := M.cfg
+
 	return func(c *gin.Context) {
 		header := c.Writer.Header()
 		if !cfg.Debug {

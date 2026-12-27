@@ -11,14 +11,14 @@ type Options struct {
 	Redis    *redis.Storage
 	CIDR     *cidr.Manager
 	Response *response.Manager
-	Cfg      configuration.ReverseProxyMode
+	Cfg      configuration.Config
 }
 
 type Manager struct {
 	redis    *redis.Storage
 	cidr     *cidr.Manager
 	response *response.Manager
-	cfg      configuration.ReverseProxyMode
+	cfg      configuration.Config
 }
 
 func NewManager(opts *Options) *Manager {

@@ -84,11 +84,11 @@ func (S *Server) RegisterRoutes(routes map[string]map[string]gin.HandlerFunc) {
 }
 
 func (S *Server) RegisterAuthRoutes(hashManager hashing.Manager, identifier string, secret string, query string, basePath string, config configuration.ReverseProxyMode) {
-	response := S.response
+	rspMgr := S.response
 
 	S.engine.POST(fmt.Sprintf("%s/login", basePath), func(c *gin.Context) {
 		if c.PostForm(identifier) == "" || c.PostForm(secret) == "" {
-			response.Abort(c, http.StatusBadRequest)
+			rspMgr.Abort(c, http.StatusBadRequest)
 			return
 		}
 		key, val := c.PostForm(identifier), c.PostForm(secret)
@@ -99,16 +99,16 @@ func (S *Server) RegisterAuthRoutes(hashManager hashing.Manager, identifier stri
 		).Scan(&userID, &hash)
 		if err != nil {
 			hashManager.ValidateHash(loginDummyHash, val)
-			response.AbortUnauthorized(c)
+			rspMgr.AbortUnauthorized(c)
 			return
 		}
 		if hashManager.ValidateHash(hash, val) != nil {
-			response.AbortUnauthorized(c)
+			rspMgr.AbortUnauthorized(c)
 			return
 		}
 		pair, err := S.jwt.GenerateJWTPair(userID, key)
 		if err != nil {
-			response.AbortInternalError(c)
+			rspMgr.AbortInternalError(c)
 			return
 		}
 		S.jwt.SetAuthCookies(c, pair, S.cfg.Protections.JWTProtection.JWTExpiration)
@@ -121,7 +121,7 @@ func (S *Server) RegisterAuthRoutes(hashManager hashing.Manager, identifier stri
 		}
 		pair, err := S.jwt.RefreshToken(refreshToken)
 		if err != nil {
-			response.AbortUnauthorized(c)
+			rspMgr.AbortUnauthorized(c)
 			return
 		}
 		S.jwt.SetAuthCookies(c, pair, S.cfg.Protections.JWTProtection.JWTExpiration)
@@ -144,7 +144,7 @@ func (S *Server) RegisterAuthRoutes(hashManager hashing.Manager, identifier stri
 	})
 }
 func (S *Server) RegisterFileUploadRoute(field string, path string, urlPrefix string, uploadDir string, allowedExtensions map[string]struct{}, maxSize int64, config configuration.ReverseProxyMode, middlewares ...gin.HandlerFunc) {
-	response := S.response
+	rspMgr := S.response
 
 	handler := func(c *gin.Context) {
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxSize)
@@ -152,43 +152,43 @@ func (S *Server) RegisterFileUploadRoute(field string, path string, urlPrefix st
 		if err != nil {
 			var maxBytesErr *http.MaxBytesError
 			if errors.As(err, &maxBytesErr) {
-				response.Abort(c, http.StatusRequestEntityTooLarge)
+				rspMgr.Abort(c, http.StatusRequestEntityTooLarge)
 				return
 			}
-			response.Abort(c, http.StatusBadRequest)
+			rspMgr.Abort(c, http.StatusBadRequest)
 			return
 		}
 		if uploadedFile.Size > maxSize {
-			response.Abort(c, http.StatusRequestEntityTooLarge)
+			rspMgr.Abort(c, http.StatusRequestEntityTooLarge)
 			return
 		}
 		extension := file.GetFileExtension(uploadedFile.Filename)
 		if _, ok := allowedExtensions[extension]; !ok {
-			response.Abort(c, http.StatusUnsupportedMediaType)
+			rspMgr.Abort(c, http.StatusUnsupportedMediaType)
 			return
 		}
 		f, err := uploadedFile.Open()
 		if err != nil {
-			response.AbortInternalError(c)
+			rspMgr.AbortInternalError(c)
 			return
 		}
 		mime, err := file.DetectMime(f)
 		f.Close()
 		if err != nil {
-			response.AbortInternalError(c)
+			rspMgr.AbortInternalError(c)
 			return
 		}
 		if _, ok := allowedExtensions[mime]; !ok {
-			response.Abort(c, http.StatusUnsupportedMediaType)
+			rspMgr.Abort(c, http.StatusUnsupportedMediaType)
 			return
 		}
 		if err := os.MkdirAll(uploadDir, 0755); err != nil {
-			response.AbortInternalError(c)
+			rspMgr.AbortInternalError(c)
 			return
 		}
 		fileName := fmt.Sprintf("%s%s", random.GenerateUUID(), extension)
 		if err := c.SaveUploadedFile(uploadedFile, fmt.Sprintf("%s/%s", uploadDir, fileName)); err != nil {
-			response.AbortInternalError(c)
+			rspMgr.AbortInternalError(c)
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"ok": true, "url": fmt.Sprintf("%s/%s", urlPrefix, fileName)})

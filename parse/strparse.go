@@ -8,12 +8,12 @@ import (
 	"github.com/IzomSoftware/Kopler/constants"
 )
 
-func ValidEmail(s string) bool {
-	return constants.EmailRegex.MatchString(s)
+func ValidEmail(str string) bool {
+	return constants.EmailRegex.MatchString(str)
 }
 
-func ValidUsername(s string) bool {
-	return len(s) >= 3 && len(s) <= 30 && constants.UsernameRegex.MatchString(s)
+func ValidUsername(str string) bool {
+	return len(str) >= 3 && len(str) <= 30 && constants.UsernameRegex.MatchString(str)
 }
 
 func Slug(str string) string {

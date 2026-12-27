@@ -42,7 +42,7 @@ type MaxBodyBytesOpts struct {
 func (M *Manager) MaxBodyBytes(opts MaxBodyBytesOpts) gin.HandlerFunc {
 	maxBytes := opts.MaxBytes
 	minimum := opts.Minimum
-	response := M.response
+	rspMgr := M.response
 
 	return func(c *gin.Context) {
 		limit := maxBytes()
@@ -50,7 +50,7 @@ func (M *Manager) MaxBodyBytes(opts MaxBodyBytesOpts) gin.HandlerFunc {
 			limit = minimum
 		}
 		if c.Request.ContentLength > limit {
-			response.Abort(c, http.StatusRequestEntityTooLarge)
+			rspMgr.Abort(c, http.StatusRequestEntityTooLarge)
 			return
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)

@@ -15,6 +15,19 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+func requestOrigin(c *gin.Context) string {
+	if origin := c.GetHeader("Origin"); origin != "" {
+		return origin
+	}
+	if referer := c.GetHeader("Referer"); referer != "" {
+		if u, err := url.Parse(referer); err == nil && u.Scheme != "" && u.Host != "" {
+			return u.Scheme + "://" + u.Host
+		}
+	}
+	return ""
+}
+
+
 func (M *Manager) Authentication(jwtManager *jwt.Manager, banDuration time.Duration) gin.HandlerFunc {
 	responseWriter := M.response
 	redis := M.redis
@@ -54,7 +67,7 @@ func (M *Manager) Authentication(jwtManager *jwt.Manager, banDuration time.Durat
 }
 
 func (M *Manager) AuthenticationWithCookie(jwtManager *jwt.Manager, redis *redis.Storage, banDuration time.Duration, config configuration.ReverseProxyMode, extraClearCookies ...string) gin.HandlerFunc {
-	response := M.response
+	rspMgr := M.response
 
 	return func(c *gin.Context) {
 		token := ""
@@ -70,7 +83,7 @@ func (M *Manager) AuthenticationWithCookie(jwtManager *jwt.Manager, redis *redis
 		}
 		if token == "" {
 			jwtManager.ClearAllAuthCookies(c, extraClearCookies...)
-			response.AbortUnauthorized(c)
+			rspMgr.AbortUnauthorized(c)
 			// response.Ban(c, redis, banDuration, config)
 			return
 		}
@@ -79,7 +92,7 @@ func (M *Manager) AuthenticationWithCookie(jwtManager *jwt.Manager, redis *redis
 			if errors.Is(err, constants.ErrRevoked) {
 				jwtManager.ClearAllAuthCookies(c, extraClearCookies...)
 			}
-			response.AbortUnauthorized(c)
+			rspMgr.AbortUnauthorized(c)
 			// response.Ban(c, redis, banDuration, config)
 			return
 		}
@@ -89,20 +102,9 @@ func (M *Manager) AuthenticationWithCookie(jwtManager *jwt.Manager, redis *redis
 		c.Next()
 	}
 }
-func requestOrigin(c *gin.Context) string {
-	if origin := c.GetHeader("Origin"); origin != "" {
-		return origin
-	}
-	if referer := c.GetHeader("Referer"); referer != "" {
-		if u, err := url.Parse(referer); err == nil && u.Scheme != "" && u.Host != "" {
-			return u.Scheme + "://" + u.Host
-		}
-	}
-	return ""
-}
 
 func (M *Manager) CSRFCheck(redis *redis.Storage, banDuration time.Duration, config configuration.Config) gin.HandlerFunc {
-	response := M.response
+	rspManager := M.response
 
 	return func(c *gin.Context) {
 		switch c.Request.Method {
@@ -124,9 +126,15 @@ func (M *Manager) CSRFCheck(redis *redis.Storage, banDuration time.Duration, con
 			}
 		}
 		if !allowed {
-			response.AbortForbidden(c)
+			rspManager.AbortForbidden(c)
 
-			// response.Ban(c, redis, banDuration, reverseProxyMode)
+			rspManager.Ban(
+				response.BanOpts{
+					Ctx: c,
+					Redis: redis, 
+					Duration: banDuration,
+				},
+			)
 			return
 		}
 

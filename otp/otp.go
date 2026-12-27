@@ -8,23 +8,31 @@ import (
 	"time"
 
 	"github.com/IzomSoftware/Kopler/constants"
+	"github.com/IzomSoftware/Kopler/hashing"
 	"github.com/IzomSoftware/Kopler/storage/redis"
 	"golang.org/x/crypto/bcrypt"
 )
 
-type Manager struct {
-	redis       *redis.Storage
+type Options struct {
+	Redis       *redis.Storage
 	TTL         time.Duration
 	MaxAttempts int
-	HashCost    int
+	HashMgr     *hashing.Manager
 }
 
-func NewOTPManager(redis *redis.Storage, ttl time.Duration, maxAttempts int, hashCost int) *Manager {
+type Manager struct {
+	redis       *redis.Storage
+	ttl         time.Duration
+	maxAttempts int
+	hashMgr     *hashing.Manager
+}
+
+func NewOTPManager(opts Options) *Manager {
 	return &Manager{
-		redis:       redis,
-		TTL:         ttl,
-		MaxAttempts: maxAttempts,
-		HashCost:    hashCost,
+		redis:       opts.Redis,
+		ttl:         opts.TTL,
+		maxAttempts: opts.MaxAttempts,
+		hashMgr:    opts.HashMgr,
 	}
 
 }
@@ -35,9 +43,9 @@ func (O *Manager) GenerateOTP() (string, error) {
 		if _, err := rand.Read(buff); err != nil {
 			return "", err
 		}
-		n := binary.BigEndian.Uint32(buff)
-		if n < 4294963200 {
-			return fmt.Sprintf("%06d", n%1000000), nil
+		idx := binary.BigEndian.Uint32(buff)
+		if idx < 4294963200 {
+			return fmt.Sprintf("%06d", idx%1000000), nil
 		}
 	}
 }
@@ -47,7 +55,7 @@ func (O *Manager) Issue(target string) (string, string, time.Duration, error) {
 	if err != nil {
 		return "", "", 0, err
 	}
-	cost := O.HashCost
+	cost := O.hashMgr.HashCost
 	if cost == 0 {
 		cost = bcrypt.DefaultCost
 	}
@@ -55,7 +63,7 @@ func (O *Manager) Issue(target string) (string, string, time.Duration, error) {
 	if err != nil {
 		return "", "", 0, err
 	}
-	ttl := O.TTL
+	ttl := O.ttl
 	if ttl <= 0 {
 		ttl = 2 * time.Minute
 	}
@@ -68,12 +76,12 @@ func (O *Manager) Issue(target string) (string, string, time.Duration, error) {
 }
 
 func (O *Manager) Exhausted(target string) bool {
-	attemptsStr, err := O.redis.Get(fmt.Sprintf("otp:attempts:%s", target))
+	val, err := O.redis.Get(fmt.Sprintf("otp:attempts:%s", target))
 	if err != nil {
 		return false
 	}
-	attempts, err := strconv.Atoi(attemptsStr)
-	return err == nil && attempts >= O.MaxAttempts
+	attempts, err := strconv.Atoi(val)
+	return err == nil && attempts >= O.maxAttempts
 }
 
 func (O *Manager) Verify(target, code string) error {
@@ -85,14 +93,14 @@ func (O *Manager) Verify(target, code string) error {
 		return constants.ErrOtpNotFound
 	}
 
-	attemptsStr, err := O.redis.Get(otpAttemptsKey)
-	attempts, _ := strconv.Atoi(attemptsStr)
-	if err == nil && attempts >= O.MaxAttempts {
+	val, err := O.redis.Get(otpAttemptsKey)
+	attempts, _ := strconv.Atoi(val)
+	if err == nil && attempts >= O.maxAttempts {
 		return constants.ErrOtpRateLimited
 	}
 
 	if bcrypt.CompareHashAndPassword([]byte(hashed), []byte(code)) != nil {
-		ttl := O.TTL
+		ttl := O.ttl
 		if ttl <= 0 {
 			ttl = 2 * time.Minute
 		}

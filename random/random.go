@@ -7,12 +7,12 @@ import (
 	"github.com/google/uuid"
 )
 
-func GenerateRandomSecret(byteLen int) (string, error) {
-	b := make([]byte, byteLen)
-	if _, err := rand.Read(b); err != nil {
+func GenerateRandomSecret(len int) (string, error) {
+	bytes := make([]byte, len)
+	if _, err := rand.Read(bytes); err != nil {
 		return "", err
 	}
-	return hex.EncodeToString(b), nil
+	return hex.EncodeToString(bytes), nil
 }
 
 func GenerateUUID() string {

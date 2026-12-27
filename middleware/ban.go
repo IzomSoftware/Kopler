@@ -10,18 +10,18 @@ import (
 func (M *Manager) BanCheck() gin.HandlerFunc {
 	redis := M.redis
 	cidr := M.cidr
-	response := M.response
+	rspMgr := M.response
 
 	return func(c *gin.Context) {
 		ip := cidr.GetIP(c)
 		banned, err := redis.Exists(fmt.Sprintf("ban:%s", ip))
 		if err != nil {
 			slog.Error("ban.go: ban check failed", "ip", ip, "err", err)
-			response.AbortInternalError(c)
+			rspMgr.AbortInternalError(c)
 			return
 		}
 		if banned {
-			response.AbortForbidden(c)
+			rspMgr.AbortForbidden(c)
 			return
 		}
 		c.Next()

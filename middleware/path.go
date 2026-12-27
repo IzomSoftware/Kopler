@@ -8,12 +8,12 @@ import (
 )
 
 func (M *Manager) CleanCheck(config configuration.ReverseProxyMode) gin.HandlerFunc {
-	response := M.response
+	rspMgr := M.response
 
 	return func(c *gin.Context) {
 		uriPath := c.Request.URL.Path
 		if path.Clean(uriPath) != uriPath {
-			response.AbortForbidden(c)
+			rspMgr.AbortForbidden(c)
 			return
 		}
 		c.Next()

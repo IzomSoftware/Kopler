@@ -114,10 +114,10 @@ func (M *Manager) ProtectedInvalidResponse(engine *gin.Engine, redisStore *redis
 		}
 
 		trimmed := strings.TrimPrefix(c.Request.URL.Path, "/")
-		urlParts := strings.Split(trimmed, "/")
+		uriParts := strings.Split(trimmed, "/")
 
-		if len(urlParts) > 0 && urlParts[0] != "" {
-			basePath := fmt.Sprintf("/%s", urlParts[0])
+		if len(uriParts) > 0 && uriParts[0] != "" {
+			basePath := fmt.Sprintf("/%s", uriParts[0])
 			for _, registeredPath := range registeredPaths {
 				if strings.HasPrefix(strings.ToLower(registeredPath), strings.ToLower(basePath)) {
 					M.AbortForbidden(c)
