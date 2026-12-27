@@ -27,7 +27,6 @@ func requestOrigin(c *gin.Context) string {
 	return ""
 }
 
-
 func (M *Manager) Authentication(jwtManager *jwt.Manager, banDuration time.Duration) gin.HandlerFunc {
 	responseWriter := M.response
 	redis := M.redis
@@ -70,6 +69,11 @@ func (M *Manager) AuthenticationWithCookie(jwtManager *jwt.Manager, redis *redis
 	rspMgr := M.response
 
 	return func(c *gin.Context) {
+		banOpts := response.BanOpts{
+			Ctx:      c,
+			Redis:    redis,
+			Duration: banDuration,
+		}
 		token := ""
 		if authHeader := c.GetHeader("Authorization"); authHeader != "" {
 			if scheme, rest, ok := strings.Cut(authHeader, " "); ok && strings.EqualFold(scheme, "Bearer") {
@@ -84,7 +88,7 @@ func (M *Manager) AuthenticationWithCookie(jwtManager *jwt.Manager, redis *redis
 		if token == "" {
 			jwtManager.ClearAllAuthCookies(c, extraClearCookies...)
 			rspMgr.AbortUnauthorized(c)
-			// response.Ban(c, redis, banDuration, config)
+			rspMgr.Ban(banOpts)
 			return
 		}
 		claims, err := jwtManager.ValidateJWT(token, "access")
@@ -93,7 +97,7 @@ func (M *Manager) AuthenticationWithCookie(jwtManager *jwt.Manager, redis *redis
 				jwtManager.ClearAllAuthCookies(c, extraClearCookies...)
 			}
 			rspMgr.AbortUnauthorized(c)
-			// response.Ban(c, redis, banDuration, config)
+			rspMgr.Ban(banOpts)
 			return
 		}
 		c.Set("claims", claims)
@@ -130,8 +134,8 @@ func (M *Manager) CSRFCheck(redis *redis.Storage, banDuration time.Duration, con
 
 			rspManager.Ban(
 				response.BanOpts{
-					Ctx: c,
-					Redis: redis, 
+					Ctx:      c,
+					Redis:    redis,
 					Duration: banDuration,
 				},
 			)
