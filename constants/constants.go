@@ -59,6 +59,7 @@ var (
 	ErrInvalidTokenType       = fmt.Errorf("Invalid token type")
 	ErrEmptyJWTSecret         = fmt.Errorf("Empty JWT secret")
 	ErrRevoked                = fmt.Errorf("Token has been revoked")
+	ErrNoCheckerSupplied      = fmt.Errorf("No checker supplied")
 	ErrOtpNotFound            = fmt.Errorf("Otp not found")
 	ErrOtpRateLimited         = fmt.Errorf("Rate limited")
 	ErrOtpBadCode             = fmt.Errorf("Bad otp code")
