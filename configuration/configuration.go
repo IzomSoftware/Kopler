@@ -6,7 +6,6 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/IzomSoftware/Kopler/constants"
-	"github.com/IzomSoftware/Kopler/random"
 )
 
 type TlsConfiguration struct {
@@ -112,7 +111,7 @@ type RateLimitProtection struct {
 	Window  int  `toml:"window"`
 }
 type JWTProtection struct {
-	JWTSecret         string `toml:"jwt_secret"`
+	JWTSecretPath     string `toml:"jwt_secret_path"`
 	JWTExpiration     int    `toml:"jwt_expiration"`
 	CookieName        string `toml:"cookie_name"`
 	RefreshCookieName string `toml:"refresh_cookie_name"`
@@ -234,7 +233,7 @@ var Default = Config{
 			},
 		},
 		JWTProtection: JWTProtection{
-			JWTSecret:         "",
+			JWTSecretPath:     "./secrets/jwt_secret.txt",
 			JWTExpiration:     60,
 			CookieName:        "access_token",
 			RefreshCookieName: "refresh_token",
@@ -257,11 +256,6 @@ func LoadConfiguration(opts Opts) (*Config, error) {
 		}
 		defer fs.Close()
 		encoder := toml.NewEncoder(fs)
-		secret, err := random.GenerateRandomSecret(32)
-		if err != nil {
-			return nil, err
-		}
-		cfg.Protections.JWTProtection.JWTSecret = secret
 		if err := encoder.Encode(&cfg); err != nil {
 			return nil, err
 		}

@@ -1,7 +1,10 @@
 package jwt
 
 import (
+	"errors"
 	"net/http"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/IzomSoftware/Kopler/constants"
@@ -32,7 +35,7 @@ type Claims struct {
 type Opts struct {
 	HTTPOnly           bool
 	SecureCookies      bool
-	Secret             string
+	SecretFilePath     string
 	Domain             string
 	Issuer             string
 	CookieName         string
@@ -58,14 +61,32 @@ type Manager struct {
 }
 
 func NewJWTManager(opts Opts) (*Manager, error) {
-	if opts.Secret == "" {
-		return nil, constants.ErrEmptyJWTSecret
+	secretBytes, err := os.ReadFile(opts.SecretFilePath)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
 	}
+
+	secret := strings.TrimSpace(string(secretBytes))
+
+	if secret == "" {
+		newSecret, err := random.GenerateRandomSecret(32)
+		if err != nil {
+			return nil, err
+		}
+		secret = newSecret
+		err = os.WriteFile(opts.SecretFilePath, []byte(secret), 0o600)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	return &Manager{
 		httpOnly:           opts.HTTPOnly,
 		sameSite:           opts.SameSite,
 		secureCookies:      opts.SecureCookies,
-		secret:             opts.Secret,
+		secret:             secret,
 		domain:             opts.Domain,
 		issuer:             opts.Issuer,
 		cookieName:         opts.CookieName,
