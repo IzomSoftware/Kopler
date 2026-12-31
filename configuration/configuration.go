@@ -40,7 +40,7 @@ type MySQLConfiguration struct {
 	Hostname               string `toml:"hostname"`
 	Port                   uint16 `toml:"port"`
 	Username               string `toml:"username"`
-	Password               string `toml:"password"`
+	PasswordPath           string `toml:"password_path"`
 	Database               string `toml:"database"`
 	TLSEnabled             bool   `toml:"tls_enabled"`
 	SkipTLSVerification    bool   `toml:"skip_tls_verification"`
@@ -56,7 +56,7 @@ type PostgreSQLConfiguration struct {
 	Hostname               string `toml:"hostname"`
 	Port                   uint16 `toml:"port"`
 	Username               string `toml:"username"`
-	Password               string `toml:"password"`
+	PasswordPath           string `toml:"password_path"`
 	Database               string `toml:"database"`
 	SSLMode                string `toml:"ssl_mode"`
 	MaxOpenConnections     int    `toml:"max_open_connections"`
@@ -79,7 +79,7 @@ type DedicatedRedisConfiguration struct {
 	Hostname            string `toml:"hostname"`
 	Port                uint16 `toml:"port"`
 	Username            string `toml:"username"`
-	Password            string `toml:"password"`
+	PasswordPath        string `toml:"password_path"`
 	Database            int    `toml:"database"`
 	PoolSize            int    `toml:"pool_size"`
 	MinIdleConnections  int    `toml:"min_idle_connections"`
@@ -178,7 +178,7 @@ var Default = Config{
 			Hostname:               "127.0.0.1",
 			Port:                   3306,
 			Username:               "root",
-			Password:               "",
+			PasswordPath:           "./secrets/mysql_pass.txt",
 			Database:               "Kopler",
 			TLSEnabled:             false,
 			SkipTLSVerification:    false,
@@ -193,7 +193,7 @@ var Default = Config{
 			Hostname:               "127.0.0.1",
 			Port:                   5432,
 			Username:               "postgres",
-			Password:               "",
+			PasswordPath:           "./secrets/postgres_pass.txt",
 			Database:               "Kopler",
 			SSLMode:                "disable",
 			MaxOpenConnections:     25,
@@ -205,7 +205,7 @@ var Default = Config{
 			Hostname:            "127.0.0.1",
 			Port:                6379,
 			Username:            "root",
-			Password:            "",
+			PasswordPath:        "./secrets/redis_pass.txt",
 			Database:            0,
 			PoolSize:            20,
 			MaxRetries:          5,
